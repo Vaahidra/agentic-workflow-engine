@@ -113,7 +113,7 @@ Swap `FakeLLM` for a real model without touching the rest:
 ```python
 from agentic_workflow_engine.llm.anthropic import AnthropicClient  # uv sync --extra anthropic
 
-llm = AnthropicClient(model="claude-sonnet-4-5")  # reads ANTHROPIC_API_KEY from the environment
+llm = AnthropicClient(model="claude-sonnet-5-5")  # reads ANTHROPIC_API_KEY from the environment
 ```
 
 ### A custom graph

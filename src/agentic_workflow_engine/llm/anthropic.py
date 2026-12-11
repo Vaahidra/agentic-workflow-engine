@@ -107,7 +107,7 @@ class AnthropicClient:
     """:class:`~agentic_workflow_engine.llm.base.LLMClient` backed by Claude models.
 
     Args:
-        model: Model identifier, for example ``"claude-sonnet-4-5"``.
+        model: Model identifier, for example ``"claude-sonnet-5-5"``.
         max_tokens: Upper bound on generated tokens per call.
         temperature: Optional sampling temperature.
         client: Pre-built SDK client (or any object exposing ``messages.create``).

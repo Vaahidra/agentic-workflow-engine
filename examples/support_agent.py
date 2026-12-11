@@ -105,7 +105,7 @@ def scripted_llm() -> FakeLLM:
 def live_llm() -> LLMClient:
     from agentic_workflow_engine.llm.anthropic import AnthropicClient
 
-    return AnthropicClient(model=os.environ.get("AWE_MODEL", "claude-sonnet-4-5"))
+    return AnthropicClient(model=os.environ.get("AWE_MODEL", "claude-sonnet-5-5"))
 
 
 def latest_tool_results(state: State) -> list[Message]:

@@ -42,6 +42,9 @@ line-length = 100
 target-version = "py311"
 src = ["src", "tests", "examples"]
 
+[tool.ruff.format]
+exclude = ["*.md"]
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 

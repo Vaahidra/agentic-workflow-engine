@@ -33,6 +33,11 @@ class NodeExecutionError(WorkflowError):
         super().__init__(f"node {node!r} failed: {type(error).__name__}: {error}")
 
 
+class CheckpointError(WorkflowError):
+    """A checkpoint cannot be written, read or resumed (bad run id, corrupt or
+    unserializable content, unknown run, graph mismatch)."""
+
+
 class ToolError(WorkflowError):
     """Base class for tool related errors."""
 

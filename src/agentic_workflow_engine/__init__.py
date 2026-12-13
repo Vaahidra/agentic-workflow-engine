@@ -9,7 +9,9 @@ from .approval import (
     auto_approve,
     deny_all,
 )
+from .checkpoint import Checkpoint, Checkpointer, FileCheckpointer, InMemoryCheckpointer
 from .errors import (
+    CheckpointError,
     FakeLLMExhaustedError,
     GraphValidationError,
     LLMError,
@@ -37,12 +39,17 @@ __all__ = [
     "ApprovalHook",
     "ApprovalRecord",
     "ApprovalRequest",
+    "Checkpoint",
+    "CheckpointError",
+    "Checkpointer",
     "CompiledGraph",
     "ConsoleApproval",
     "FakeLLM",
     "FakeLLMExhaustedError",
+    "FileCheckpointer",
     "Graph",
     "GraphValidationError",
+    "InMemoryCheckpointer",
     "LLMClient",
     "LLMError",
     "LLMNode",

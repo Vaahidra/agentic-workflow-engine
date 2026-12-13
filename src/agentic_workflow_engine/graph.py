@@ -23,7 +23,9 @@ from collections.abc import Callable, Hashable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+from .checkpoint import Checkpoint, Checkpointer, state_from_dict, state_to_dict, validate_run_id
 from .errors import (
+    CheckpointError,
     GraphValidationError,
     NodeExecutionError,
     RoutingError,
@@ -196,20 +198,116 @@ class CompiledGraph(Generic[S]):
     def nodes(self) -> tuple[str, ...]:
         return tuple(self._nodes)
 
-    def run(self, state: S, *, max_steps: int | None = None) -> S:
+    def run(
+        self,
+        state: S,
+        *,
+        max_steps: int | None = None,
+        checkpointer: Checkpointer | None = None,
+        run_id: str | None = None,
+    ) -> S:
         """Execute the graph until :data:`END` and return the final state."""
-        for event in self.stream(state, max_steps=max_steps):
+        for event in self.stream(
+            state, max_steps=max_steps, checkpointer=checkpointer, run_id=run_id
+        ):
             state = event.state
         return state
 
-    def stream(self, state: S, *, max_steps: int | None = None) -> Iterator[StepEvent[S]]:
-        """Execute the graph lazily, yielding a :class:`StepEvent` after every node."""
+    def stream(
+        self,
+        state: S,
+        *,
+        max_steps: int | None = None,
+        checkpointer: Checkpointer | None = None,
+        run_id: str | None = None,
+    ) -> Iterator[StepEvent[S]]:
+        """Execute the graph lazily, yielding a :class:`StepEvent` after every node.
+
+        With a ``checkpointer`` (and a ``run_id`` naming the run) the state is
+        saved after every node, before the event is yielded, so
+        :meth:`resume` can continue from the last completed node. Checkpointing
+        requires the built-in :class:`State` and a JSON-serializable ``state.data``.
+        A run id that already has a checkpoint is refused rather than overwritten:
+        resume it or delete it first.
+        """
+        limit = self._limit(max_steps)
+        if checkpointer is not None:
+            if run_id is None:
+                raise ValueError("run_id is required when a checkpointer is given")
+            validate_run_id(run_id)
+            if not isinstance(state, State):
+                raise CheckpointError("checkpointing is only supported for State")
+            if checkpointer.load(run_id) is not None:
+                raise CheckpointError(
+                    f"run {run_id!r} already has a checkpoint: call resume() to continue it "
+                    "or delete() it to start over"
+                )
+        return self._drive(state, self.entry, 0, [], limit, checkpointer, run_id)
+
+    def resume(
+        self,
+        run_id: str,
+        checkpointer: Checkpointer,
+        *,
+        max_steps: int | None = None,
+    ) -> S:
+        """Continue ``run_id`` from its last checkpoint and return the final state.
+
+        A run that already reached :data:`END` returns its stored final state
+        without executing anything. ``max_steps`` bounds the *total* number of
+        nodes of the run, including those executed before the interruption.
+        """
+        state: S | None = None
+        for event in self.resume_stream(run_id, checkpointer, max_steps=max_steps):
+            state = event.state
+        if state is None:
+            checkpoint = self._load(run_id, checkpointer)
+            return state_from_dict(checkpoint.state)  # type: ignore[return-value]
+        return state
+
+    def resume_stream(
+        self,
+        run_id: str,
+        checkpointer: Checkpointer,
+        *,
+        max_steps: int | None = None,
+    ) -> Iterator[StepEvent[S]]:
+        """Like :meth:`resume`, but yields a :class:`StepEvent` per executed node."""
+        limit = self._limit(max_steps)
+        checkpoint = self._load(run_id, checkpointer)
+        current = checkpoint.next_node
+        if current != END and current not in self._nodes:
+            raise CheckpointError(
+                f"checkpoint of run {run_id!r} points to node {current!r}, "
+                f"which is not in graph {self.name!r}"
+            )
+        state: S = state_from_dict(checkpoint.state)  # type: ignore[assignment]
+        path = [record.node for record in state.trace]  # type: ignore[attr-defined]
+        return self._drive(state, current, checkpoint.step, path, limit, checkpointer, run_id)
+
+    @staticmethod
+    def _load(run_id: str, checkpointer: Checkpointer) -> Checkpoint:
+        checkpoint = checkpointer.load(run_id)
+        if checkpoint is None:
+            raise CheckpointError(f"no checkpoint found for run {run_id!r}")
+        return checkpoint
+
+    def _limit(self, max_steps: int | None) -> int:
         limit = self.max_steps if max_steps is None else max_steps
         if limit < 1:
             raise ValueError("max_steps must be >= 1")
-        current = self.entry
-        path: list[str] = []
-        index = 0
+        return limit
+
+    def _drive(
+        self,
+        state: S,
+        current: str,
+        index: int,
+        path: list[str],
+        limit: int,
+        checkpointer: Checkpointer | None,
+        run_id: str | None,
+    ) -> Iterator[StepEvent[S]]:
         while current != END:
             if index >= limit:
                 raise StepLimitExceeded(limit, path)
@@ -218,6 +316,8 @@ class CompiledGraph(Generic[S]):
             path.append(current)
             if isinstance(state, State):
                 state.trace.append(StepRecord(index=index, node=current, next=nxt))
+                if checkpointer is not None and run_id is not None:
+                    checkpointer.save(Checkpoint(run_id, index + 1, nxt, state_to_dict(state)))
             yield StepEvent(index=index, node=current, next=nxt, state=state)
             index += 1
             current = nxt

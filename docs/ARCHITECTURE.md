@@ -166,6 +166,35 @@ flowchart LR
 - `create_tool_agent` wires the two nodes with `route_tools` and compiles the
   graph with a step limit. One model turn plus its tool round uses two steps.
 
+## 7. Checkpoint and resume (`checkpoint.py`)
+
+`run()` and `stream()` accept `checkpointer=` and `run_id=`. After every node
+(once its outgoing edge is resolved, before the `StepEvent` is yielded) the
+runtime saves a `Checkpoint`: the state as plain JSON, the number of executed
+steps and the next node (`END` when finished). Only the latest checkpoint of a
+run is kept, so a crash inside node *N* leaves the checkpoint taken after node
+*N-1*; `resume()` re-runs *N*, never the nodes before it.
+
+- `Checkpointer` is a three-method protocol (`save`, `load`, `delete`).
+  `InMemoryCheckpointer` stores the JSON text (so it detects the same
+  serialization problems as the file backend). `FileCheckpointer` writes
+  `<run_id>.json` through a temp file, `fsync` and `os.replace`: a crash while
+  saving keeps the previous checkpoint intact.
+- `run_id` is restricted to `[A-Za-z0-9._-]` (max 128, no `..`), so it cannot
+  escape the checkpoint directory.
+- Only the built-in `State` is supported; `state.data` must be JSON
+  serializable, otherwise `CheckpointError` is raised when saving (not
+  silently later). The graph itself (functions, tools, model client) is not
+  serialized: resume with a graph built from the same code.
+- `resume(run_id, checkpointer)` rebuilds the state, validates that the stored
+  next node exists in the graph and continues. The step limit counts the whole
+  run, including steps before the interruption. Resuming a finished run
+  returns its final state without executing anything.
+- Starting a fresh run on a `run_id` that already has a checkpoint raises
+  `CheckpointError` instead of overwriting progress.
+- Delivery is at-least-once for the node that was interrupted: a node with
+  side effects must be idempotent, or record its own progress in `state.data`.
+
 ## Testing strategy
 
 - Every test runs offline. Models are `FakeLLM` scripts, and the Anthropic

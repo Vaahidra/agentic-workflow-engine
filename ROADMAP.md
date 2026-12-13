@@ -18,7 +18,7 @@ Core engine: delivered in `v0.1.0`.
 
 Production hardening.
 
-- [ ] Checkpoint and resume: serialize `State` to JSON after each step through a `Checkpointer` protocol (file and in-memory backends) and resume a run from the last checkpoint (P1)
+- [x] Checkpoint and resume: serialize `State` to JSON after each step through a `Checkpointer` protocol (file and in-memory backends) and resume a run from the last checkpoint (P1)
 - [ ] Pause on approval: let a sensitive tool call interrupt the run and resume it after an asynchronous human decision, built on checkpoints (P1)
 - [ ] Streaming: token-level streaming in `LLMClient` and the Anthropic adapter, surfaced as delta events from `CompiledGraph.stream` (P2)
 - [ ] OpenTelemetry tracing: one span per node, model call and tool call, with token usage and approval outcome as attributes (P2)

@@ -32,6 +32,10 @@ scripted `FakeLLM`, and the Anthropic adapter is only imported when you use it.
 - **Human in the loop**: tools marked `sensitive=True` only run after an
   approval hook says yes. The hook can edit the arguments; with no hook, the
   call is denied (fail closed) and the model is told why.
+- **Checkpoint and resume**: pass a `Checkpointer` (`InMemoryCheckpointer` or the
+  atomic `FileCheckpointer`) and a `run_id` to `run()` / `stream()`; the `State`
+  is saved as JSON after every node, and `CompiledGraph.resume(run_id, ...)`
+  continues a crashed or interrupted run without re-running finished nodes.
 - **Step limit guard**: `StepLimitExceeded` stops a model stuck in a tool loop
   and records the path it took.
 
@@ -116,6 +120,24 @@ from agentic_workflow_engine.llm.anthropic import AnthropicClient  # uv sync --e
 llm = AnthropicClient(model="claude-sonnet-5-5")  # reads ANTHROPIC_API_KEY from the environment
 ```
 
+### Checkpoint and resume
+
+```python
+from agentic_workflow_engine import FileCheckpointer, State
+
+store = FileCheckpointer(".checkpoints")
+try:
+    agent.run(State.from_prompt("Refund order 1234"), checkpointer=store, run_id="order-1234")
+except Exception:
+    ...  # process crashed or a node failed
+# later, possibly in a new process (rebuild the same graph first):
+final = agent.resume("order-1234", store)
+```
+
+`state.data` must be JSON serializable (checkpointing raises `CheckpointError`
+otherwise). Starting a run whose `run_id` already has a checkpoint is refused
+instead of overwriting it; call `store.delete(run_id)` to start over.
+
 ### A custom graph
 
 ```python
@@ -157,6 +179,7 @@ print(triage.to_mermaid())
 ```
 src/agentic_workflow_engine/
   graph.py       Graph builder, CompiledGraph runtime, END, StepEvent
+  checkpoint.py  Checkpoint, Checkpointer, InMemoryCheckpointer, FileCheckpointer
   state.py       State, StepRecord, ApprovalRecord
   messages.py    Message, ToolCall, Usage
   tools.py       @tool, Tool, ToolRegistry, JSON schema + validation
@@ -170,7 +193,7 @@ tests/           pytest suite (no network, no API key)
 
 ## Roadmap
 
-Checkpoint and resume, OpenTelemetry tracing, streaming, MCP tools,
+OpenTelemetry tracing, streaming, MCP tools,
 multi-agent handoff, parallel branches and long-term vector memory: see
 [ROADMAP.md](ROADMAP.md).
 
